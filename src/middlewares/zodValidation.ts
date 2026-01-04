@@ -1,17 +1,16 @@
-// import { AnyZodObject } from "zod";
-import { Request, Response, NextFunction } from "express";
+import {Request,Response, NextFunction} from 'express'
+import { ZodSchema } from "zod";
 
-export const validate = (schema: AnyZodObject) =>
-  (req: Request, res: Response, next: NextFunction) => {
-    try {
-      schema.parse(req.body);
-      next();
-    } catch (error: any) {
-      return res.status(400).json({
-        errors: error.errors.map((err: any) => ({
-          field: err.path[0],
-          message: err.message,
-        })),
-      });
-    }
-  };
+const validate = (schema:ZodSchema) => (req:Request, res:Response, next:NextFunction) => {
+  try {
+    req.body = schema.parse(req.body);
+    next();
+  } catch (err) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: err,
+    });
+  }
+};
+
+export default validate;
