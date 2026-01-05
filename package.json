@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/coffeeWithGoutam/backend_test_intern#readme",
   "dependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

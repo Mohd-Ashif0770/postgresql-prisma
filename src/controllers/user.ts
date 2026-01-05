@@ -1,17 +1,19 @@
 import User from '../models/user';
 import jwt, { Secret } from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
-import {Request,Response} from 'express'
+import { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import { config } from '../config/env';
+import { generateToken } from '../utils/generateToken';
 
 dotenv.config();
 
-export const register = async (req: Request, res:Response) => {
-  const { firstName, lastName, email,contact, password, address} = req.body;
+//! REGISTER (AUTO LOGIN) 
+export const register = async (req: Request, res: Response) => {
+  const { firstName, lastName, email, contact, password, address } = req.body;
 
   try {
-    if (!firstName || !lastName || !email || !password || !address || !contact) {
+    if (!firstName || !lastName || !email || !password || !contact) {
       return res
         .status(400)
         .json({ message: 'Please fill all required fields' });
@@ -25,18 +27,32 @@ export const register = async (req: Request, res:Response) => {
     }
 
     const hashPass = await bcrypt.hash(password, 10);
+
     const user = await User.create({
       firstName,
       lastName,
       email,
       password: hashPass,
       contact,
-      address,
+      ...(address && { address }),
     });
 
-    res
-      .status(201)
-      .json({ msg: 'Registration Successful', user });
+    // AUTO LOGIN AFTER REGISTER
+    const token = generateToken(user._id.toString());
+
+    res.cookie('token', token, {
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    res.status(201).json({
+      message: 'User registered and logged in successfully',
+      user: {
+        id: user._id,
+        email: user.email,
+      },
+      token,
+    });
   } catch (err) {
     console.log('Error in register user:', err);
     res.status(500).json({ message: 'Server error' });
@@ -44,23 +60,17 @@ export const register = async (req: Request, res:Response) => {
 };
 
 
-//! User Login
-
-export const login = async (req:Request, res:Response) => {
+//! LOGIN 
+export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body;
 
   try {
     if (!email || !password) {
-      return res
-        .status(400)
-        .json({ message: 'Email and password are required' });
+      return res.status(400).json({ message: 'Email and password are required' });
     }
-
     const user = await User.findOne({ email });
     if (!user) {
-      return res
-        .status(400)
-        .json({ message: 'User not found, please register first' });
+      return res.status(400).json({ message: 'User not found, please register first' });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -68,17 +78,19 @@ export const login = async (req:Request, res:Response) => {
       return res.status(400).json({ message: 'Wrong password' });
     }
 
-    const token = jwt.sign(
-      { userId: user._id },
-      config.jwt_secret as Secret,
-      { expiresIn: '1d' }
-    );
+    const token = generateToken(user._id.toString());
 
-    res.cookie('token', token, { httpOnly: true });
+    res.cookie('token', token, {
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000,
+    });
 
     return res.status(200).json({
       message: 'Login successful',
-      user: { id: user._id, email: user.email },
+      user: {
+        id: user._id,
+        email: user.email,
+      },
       token,
     });
   } catch (err) {
@@ -87,6 +99,8 @@ export const login = async (req:Request, res:Response) => {
   }
 };
 
-export const profile = async(req:Request, res:Response)=>{
-  res.status(200).json({msg:'Profile Accessed'})
-}
+
+//! ================= PROFILE =================
+export const profile = async (req: Request, res: Response) => {
+  res.status(200).json({ msg: 'Profile Accessed' });
+};

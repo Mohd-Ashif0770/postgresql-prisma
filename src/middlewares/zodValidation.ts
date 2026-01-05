@@ -1,15 +1,18 @@
 import {Request,Response, NextFunction} from 'express'
-import { ZodSchema } from "zod";
+import { ZodError, ZodType } from "zod";
 
-const validate = (schema:ZodSchema) => (req:Request, res:Response, next:NextFunction) => {
+const validate = (schema:ZodType) => (req:Request, res:Response, next:NextFunction) => {
   try {
     req.body = schema.parse(req.body);
     next();
   } catch (err) {
-    return res.status(400).json({
+    if(err instanceof ZodError){
+      return res.status(400).json({
       message: "Validation failed",
-      errors: err,
+      errors: err.issues[0]?.message,      
     });
+    }
+    
   }
 };
 
