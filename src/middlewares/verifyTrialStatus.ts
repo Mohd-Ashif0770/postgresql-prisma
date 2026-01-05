@@ -8,7 +8,8 @@ export const requireActiveTrial = async (
   res: Response,
   next: NextFunction
 ) => {
-  const userId = res.locals.userId;
+  // const userId = res.locals.userId;
+  const userId = (req as any).userId;
   const isActive = await checkTrialStatus(userId);
 
   if (!isActive) {

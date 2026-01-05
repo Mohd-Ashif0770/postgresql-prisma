@@ -18,9 +18,12 @@ export const activateTrial = async (req: Request, res: Response) => {
       });
     }
 
+    // const now = new Date();
+    // const trialEndsAt = new Date(now);
+    // trialEndsAt.setDate(trialEndsAt.getDate() + 30);
+
     const now = new Date();
-    const trialEndsAt = new Date(now);
-    trialEndsAt.setDate(trialEndsAt.getDate() + 30);
+    const trialEndsAt = new Date(now.getTime() + 1 * 60 * 1000); // ⏱ 1 minutes
 
     user.trialStartedAt = now;
     user.trialEndsAt = trialEndsAt;
@@ -29,7 +32,7 @@ export const activateTrial = async (req: Request, res: Response) => {
     await user.save();
 
     res.status(200).json({
-      message: '30-day free trial activated',
+      message: '1-mimutes free trial activated',
       trialEndsAt,
     });
   } catch (error) {
