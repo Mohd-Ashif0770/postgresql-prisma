@@ -7,14 +7,64 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id        String   @id @default(cuid())
-  firstName String
-  lastName  String
-  email     String   @unique
-  contact   String
-  password  String
-  address   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+/* ========= ENUMS ========= */
+
+enum FirmType{
+  INDIVIDUAL
+  PARTNERSHIP
+  LLP
+  PRIVATE_LIMITED
+  PUBLIC_LIMITED
 }
+
+enum BusinessType{
+  MANUFACTURING
+  RETAIL
+  IT_SERVICES
+  FINANCE
+  HEALTHCARE
+  EDUCATION
+  OTHER
+}
+
+
+
+/* ========= MODELS ========= */
+
+model User {
+  id              String   @id @default(uuid())
+  firstName       String
+  lastName        String
+  email           String   @unique
+  contactNumber   String
+  passwordHash    String
+
+  firmType        FirmType
+  businessType    BusinessType
+
+  // Trial
+  trialStartAt    DateTime
+  trialEndAt      DateTime
+  isTrialActive   Boolean  @default(true)
+
+  // Verification (future-proof)
+  emailVerified   Boolean  @default(false)
+  phoneVerified   Boolean  @default(false)
+
+  // Legal
+  acceptedTermsAt DateTime
+
+  createdAt       DateTime @default(now())
+
+  demoSchedule    DemoSchedule?
+}
+
+model DemoSchedule {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  demoDate  DateTime
+  timeSlot  String
+
+  user      User     @relation(fields: [userId], references: [id])
+}
+
