@@ -1,21 +1,33 @@
 import { prisma } from "../../../lib/prisma";
-import {loginSchema, registerSchema} from "./auth.schema";
+import { loginSchema, registerSchema } from "./auth.schema";
 import { AppError } from "@/utils/apiError";
 import { comparePassword, hashPassword } from "@/utils/hash";
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from "@/utils/jwt";
+import {
+  signAccessToken,
+  signRefreshToken,
+} from "@/utils/jwt";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-
-const TRIAL_DAYS = 30;
+import { UserRole } from "@/generated/prisma/client";
 
 type RegisterInput = z.infer<typeof registerSchema>;
 type LoginInput = z.infer<typeof loginSchema>;
 
-//! ================= Register =================
+// ================= Register =================
 export const registerUserService = async (data: RegisterInput) => {
-  const {email,password,firstName,lastName,contactNumber,firmType,businessType,demoDate,timeSlot} = data;
+  const {
+    email,
+    password,
+    firstName,
+    lastName,
+    contactNumber,
+    companyName,
+    firmType,
+    businessType
+  } = data;
 
-  const existingUser = await prisma.user.findUnique({
+  // ❗ One tenant per registration (OWNER user)
+  const existingUser = await prisma.user.findFirst({
     where: { email }
   });
 
@@ -25,53 +37,60 @@ export const registerUserService = async (data: RegisterInput) => {
 
   const passwordHash = await hashPassword(password);
 
-  const trialStartAt = new Date();
-  const trialEndAt = new Date();
-  trialEndAt.setDate(trialEndAt.getDate() + TRIAL_DAYS);
-
-  const user = await prisma.$transaction(
+  const result = await prisma.$transaction(
     async (tx: Prisma.TransactionClient) => {
-      const createdUser = await tx.user.create({
+      // 1️⃣ Create Tenant
+      const tenant = await tx.tenant.create({
         data: {
-          firstName,
-          lastName,
-          email,
-          contactNumber,
-          passwordHash,
-          firmType,
-          businessType,
-          trialStartAt,
-          trialEndAt,
-          isTrialActive: true,
-          acceptedTermsAt: new Date()
+          name: `${firstName}'s Workspace`,
+          slug: `${firstName}-${Date.now()}`
         }
       });
 
-      if (demoDate && timeSlot) {
-        await tx.demoSchedule.create({
-          data: {
-            userId: createdUser.id,
-            demoDate: new Date(demoDate),
-            timeSlot
-          }
-        });
-      }
+      // 2️⃣ Create OWNER User
+      const user = await tx.user.create({
+    data: {
+    tenantId: tenant.id,
+    firstName,
+    lastName,
+    email,
+    contactNumber,
+    companyName,
+    passwordHash,
+    firmType,
+    businessType,
+    role: UserRole.OWNER,
+    acceptedTermsAt: new Date(),
+  }
+});
 
-      return createdUser;
+
+      return { user, tenant };
     }
   );
 
-  const accessToken = signAccessToken({ id: user.id });
-  return { user, accessToken };
+  // 3️⃣ JWT payload includes tenant + role
+  const accessToken = signAccessToken({
+    userId: result.user.id,
+    tenantId: result.tenant.id,
+    role: result.user.role
+  });
+
+  return {
+    user: result.user,
+    accessToken
+  };
 };
 
-
-//! ================= Login =================
+// ================= Login =================
 export const loginUserService = async (data: LoginInput) => {
-  const { email, password, rememberMe  } = data;
+  const { email, password, rememberMe } = data;
 
-  const user = await prisma.user.findUnique({
-    where: { email }
+  const user = await prisma.user.findFirst({
+    where: {
+      email,
+      status: "ACTIVE"
+    }
   });
 
   if (!user) {
@@ -84,44 +103,65 @@ export const loginUserService = async (data: LoginInput) => {
     throw new AppError("Invalid email or password", 401);
   }
 
-  const accessToken = signAccessToken({ id: user.id });
+  const accessToken = signAccessToken({
+    userId: user.id,
+    tenantId: user.tenantId,
+    role: user.role
+  });
 
-   let refreshToken: string | null = null;
+  let refreshToken: string | null = null;
 
   if (rememberMe) {
-    refreshToken = signRefreshToken({ id: user.id });
+    refreshToken = signRefreshToken({
+      userId: user.id,
+      tenantId: user.tenantId,
+      role: user.role
+    });
   }
+
   return { user, accessToken, refreshToken };
 };
 
-//! ================= REFRESH TOKEN =================
-export const refreshTokenService = async (refreshToken: string) => {
-  if (!refreshToken) {
-    throw new AppError("Refresh token missing", 401);
-  }
+// ================= Refresh Token =================
+// export const refreshTokenService = async (refreshToken: string) => {
+//   if (!refreshToken) {
+//     throw new AppError("Refresh token missing", 401);
+//   }
 
-  let payload: { id: string };
+//   let payload: {
+//     userId: string;
+//     tenantId: string;
+//     role: UserRole;
+//   };
 
-  try {
-    payload = verifyRefreshToken(refreshToken);
-  } catch {
-    throw new AppError("Invalid or expired refresh token", 401);
-  }
+//   try {
+//     payload = verifyRefreshToken(refreshToken);
+//   } catch {
+//     throw new AppError("Invalid or expired refresh token", 401);
+//   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.id }
-  });
+//   const user = await prisma.user.findUnique({
+//     where: { id: payload.userId }
+//   });
 
-  if (!user) {
-    throw new AppError("User not found", 401);
-  }
+//   if (!user || user.status !== "ACTIVE") {
+//     throw new AppError("User not found or inactive", 401);
+//   }
 
-  // Issue new tokens
-  const newAccessToken = signAccessToken({ id: user.id });
-  const newRefreshToken = signRefreshToken({ id: user.id }); // rotation
+//   const newAccessToken = signAccessToken({
+//     userId: user.id,
+//     tenantId: user.tenantId,
+//     role: user.role
+//   });
 
-  return {
-    accessToken: newAccessToken,
-    refreshToken: newRefreshToken
-  };
-};
+//   const newRefreshToken = signRefreshToken({
+//     userId: user.id,
+//     tenantId: user.tenantId,
+//     role: user.role
+//   });
+
+//   return {
+//     accessToken: newAccessToken,
+//     refreshToken: newRefreshToken
+//   };
+// };
