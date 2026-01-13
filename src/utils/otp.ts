@@ -9,6 +9,6 @@ export const hashOtp = async (otp: string) => {
   return argon2.hash(otp);
 };
 
-export const compareOtp = async (otp: string, hash: string) => {
+export const verifyOtp = async (otp: string, hash: string) => {
   return argon2.verify(hash, otp);
 };

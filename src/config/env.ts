@@ -11,7 +11,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string({ error: "DATABASE_URL is required" })
     .nonempty({ error: "DATABASE_URL is required" }),
-  SECRET_KEY: z.string().default("testKey"),
+  SECRET_KEY: z.string().default("testKey")
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -23,4 +23,4 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = Object.freeze(parsed.data);
+export const env = Object.freeze({ ...parsed.data });

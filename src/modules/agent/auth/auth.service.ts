@@ -37,6 +37,20 @@ export const registerUserService = async (data: RegisterInput) => {
 
   const passwordHash = await hashPassword(password);
 
+  // Verify that the contact number has been verified via OTP
+  const verified = await prisma.otp.findFirst({
+        where: {
+            identifier: contactNumber,
+            purpose: "REGISTER_PHONE",
+            verifiedAt: { not: null }
+              }
+       });
+
+    if (!verified) {
+         throw new AppError("Mobile number not verified", 400);
+       }
+
+
   const result = await prisma.$transaction(
     async (tx: Prisma.TransactionClient) => {
       // 1️⃣ Create Tenant
@@ -57,6 +71,7 @@ export const registerUserService = async (data: RegisterInput) => {
     contactNumber,
     companyName,
     passwordHash,
+    phoneVerified:true,
     firmType,
     businessType,
     role: UserRole.OWNER,

@@ -7,7 +7,9 @@ datasource db {
   provider = "postgresql"
 }
 
-/* ========= ENUMS ========= */
+/**
+ * ========= ENUMS =========
+ */
 
 enum FirmType {
   INDIVIDUAL
@@ -40,65 +42,80 @@ enum PlanType {
   ENTERPRISE
 }
 
-
-
-
-/* ========= MODELS ========= */
-
-model Tenant {
-  id        String        @id @default(uuid())
-  name      String
-  slug      String        @unique
-
-  status    TenantStatus @default(ACTIVE)
-  plan      PlanType     @default(FREE)
-
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-
-  users     User[]
+enum OtpPurpose {
+  REGISTER_PHONE
+  REGISTER_EMAIL
 }
 
+/**
+ * ========= MODELS =========
+ */
+
+model Tenant {
+  id   String @id @default(uuid())
+  name String
+  slug String @unique
+
+  status TenantStatus @default(ACTIVE)
+  plan   PlanType     @default(FREE)
+  dbKey  String       @default("primary")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+}
 
 model User {
-  id              String     @id @default(uuid())
-  tenantId        String  
+  id       String @id @default(uuid())
+  tenantId String
 
-  firstName       String
-  lastName        String
-  email           String
-  contactNumber   String
+  firstName     String
+  lastName      String
+  email         String
+  contactNumber String
 
-  passwordHash    String
+  passwordHash String
 
-  companyName     String
-  firmType        FirmType
-  businessType    String
+  companyName  String
+  firmType     FirmType
+  businessType String
 
-  role            UserRole   @default(USER)
-  status          UserStatus @default(ACTIVE)
+  role   UserRole   @default(USER)
+  status UserStatus @default(ACTIVE)
 
-  emailVerified   Boolean    @default(false)
-  phoneVerified   Boolean    @default(false)
+  emailVerified Boolean @default(false)
+  phoneVerified Boolean @default(false)
 
   acceptedTermsAt DateTime
 
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  tenant          Tenant     @relation(fields: [tenantId], references: [id])
+  tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, email])
 }
 
+model Otp {
+  id         String     @id @default(uuid())
+  identifier String // phone or email
+  code       String
+  purpose    OtpPurpose
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  verifiedAt DateTime?
 
+  createdAt DateTime @default(now())
+
+  @@index([identifier, purpose])
+}
 
 model TermCondition {
-  id        String   @id @default(uuid())
-  version   String
-  content   String
+  id      String @id @default(uuid())
+  version String
+  content String
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
-
